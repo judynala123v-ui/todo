@@ -4,6 +4,7 @@
 // - 할일 추가·수정·삭제·완료, 목록/달력 보기, 별표, 화면 설정(테마·모드)
 // - 할일과 설정은 브라우저의 localStorage에 저장돼요.
 // - 새 할일을 추가하면 Firebase Realtime Database의 'todos' 목록에도 저장돼요.
+// - 완료 체크를 켜고 끄면 Firebase의 complete 값(true/false)도 함께 바뀌어요.
 // =========================================================
 {
   // ---------- 날짜 도우미 ----------
@@ -35,12 +36,24 @@
     }
   } catch (e) { console.warn('Firebase 연결 실패:', e); }
 
-  // 새 할일을 Firebase 목록에 추가 (push: 고유 번호를 붙여 목록 끝에 저장)
-  const saveToFirebase = item => {
+  // 새 할일을 Firebase 목록에 추가 (push: 고유 번호(key)를 붙여 목록 끝에 저장)
+  // 받은 key를 할일에 fbKey로 적어 두면, 나중에 완료 여부를 같은 항목에 반영할 수 있어요.
+  const saveToFirebase = t => {
     if (!todosRef) { showToast('Firebase에 연결되지 않아 이 기기에만 저장했어요.'); return; }
-    todosRef.push(item)
-      .then(() => showToast('Firebase에 저장했어요.'))
-      .catch(err => { console.warn('Firebase 저장 실패:', err); showToast('Firebase 저장에 실패했어요. 이 기기에는 저장됐어요.'); });
+    const ref = todosRef.push({ title: t.title, details: t.detail, date: t.date, complete: !!t.done });
+    t.fbKey = ref.key;
+    ref.then(() => showToast('Firebase에 저장했어요.'))
+      .catch(err => {
+        console.warn('Firebase 저장 실패:', err);
+        delete t.fbKey; save(); // 저장 안 된 항목이라 Firebase 번호를 지움
+        showToast('Firebase 저장에 실패했어요. 이 기기에는 저장됐어요.');
+      });
+  };
+  // 완료 체크를 바꾸면 Firebase의 complete 값도 바꾸기
+  const syncComplete = t => {
+    if (!todosRef || !t.fbKey) return; // Firebase에 저장된 적 없는 할일은 건너뜀
+    todosRef.child(t.fbKey).update({ complete: !!t.done })
+      .catch(err => { console.warn('Firebase 완료 표시 실패:', err); showToast('Firebase에 완료 표시를 반영하지 못했어요.'); });
   };
 
   // ---------- 저장 (브라우저에 보관) ----------
@@ -288,6 +301,7 @@
   el('toggleBtn').addEventListener('click', () => {
     const t = todos.find(x => x.id === viewingId); if (!t) return;
     t.done = !t.done;
+    syncComplete(t);
     save(); render();
     openModal(t, 'view');
     el('toggleBtn').focus();
@@ -307,8 +321,9 @@
     if (!date) { el('err').textContent = '날짜를 선택해 주세요.'; el('fDate').focus(); return; }
     if (editingId) { Object.assign(todos.find(t => t.id === editingId), { title, detail, date, star: formStar }); }
     else {
-      todos.push({ id: uid(), title, detail, date, done: false, star: formStar });
-      saveToFirebase({ title: title, details: detail, date: date }); // Firebase에는 제목·상세내용·날짜만
+      const t = { id: uid(), title, detail, date, done: false, star: formStar };
+      todos.push(t);
+      saveToFirebase(t); // Firebase에는 title·details·date·complete
     }
     save(); render(); closeModal();
   });
@@ -331,7 +346,7 @@
     const id = row.dataset.id;
     const i = todos.findIndex(t => t.id === id); if (i < 0) return;
     const act = btn.dataset.act;
-    if (act === 'toggle') { todos[i].done = !todos[i].done; }
+    if (act === 'toggle') { todos[i].done = !todos[i].done; syncComplete(todos[i]); }
     if (act === 'star') { todos[i].star = !todos[i].star; }
     if (act === 'edit') { openModal(todos[i]); return; }
     if (act === 'del') { lastDeleted = { item: todos[i], index: i }; todos.splice(i, 1); showToast('"' + lastDeleted.item.title + '" 삭제됨', true); }
