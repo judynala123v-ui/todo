@@ -50,10 +50,22 @@
       });
   };
   // 완료 체크를 바꾸면 Firebase의 complete 값도 바꾸기
+  const completeFail = err => { console.warn('Firebase 완료 표시 실패:', err); showToast('Firebase에 완료 표시를 반영하지 못했어요.'); };
   const syncComplete = t => {
-    if (!todosRef || !t.fbKey) return; // Firebase에 저장된 적 없는 할일은 건너뜀
-    todosRef.child(t.fbKey).update({ complete: !!t.done })
-      .catch(err => { console.warn('Firebase 완료 표시 실패:', err); showToast('Firebase에 완료 표시를 반영하지 못했어요.'); });
+    if (!todosRef) return;
+    if (t.fbKey) { todosRef.child(t.fbKey).update({ complete: !!t.done }).catch(completeFail); return; }
+    // 짝(fbKey)이 없는 예전 할일: Firebase에서 제목·상세 내용·날짜가 같은 항목을 찾아 짝지은 뒤 반영
+    todosRef.once('value').then(snap => {
+      const used = new Set(todos.map(x => x.fbKey).filter(Boolean)); // 이미 다른 할일과 짝인 항목은 제외
+      let found = null;
+      snap.forEach(ch => {
+        const v = ch.val() || {};
+        if (!found && !used.has(ch.key) && v.title === t.title && v.date === t.date && (v.details || '') === (t.detail || '')) found = ch.key;
+      });
+      if (!found) return; // Firebase에 같은 할일이 없으면 건너뜀
+      t.fbKey = found; save();
+      return todosRef.child(found).update({ complete: !!t.done });
+    }).catch(completeFail);
   };
 
   // ---------- 저장 (브라우저에 보관) ----------
