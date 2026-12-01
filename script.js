@@ -3,6 +3,7 @@
 // 최최종 버전 20261130
 // - 할일 추가·수정·삭제·완료, 목록/달력 보기, 별표, 화면 설정(테마·모드)
 // - 할일과 설정은 브라우저의 localStorage에 저장돼요.
+// - 새 할일을 추가하면 Firebase Realtime Database의 'todos' 목록에도 저장돼요.
 // =========================================================
 {
   // ---------- 날짜 도우미 ----------
@@ -13,6 +14,34 @@
   const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
   const pretty = s => { const [y, m, d] = s.split('-').map(Number); const w = new Date(y, m - 1, d).getDay(); return m + '월 ' + d + '일 (' + WEEK[w] + ')'; };
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- Firebase 연결 ----------
+  const firebaseConfig = {
+    apiKey: "AIzaSyAwieDsgJJZqflpWtOT1BMqEFtcCNfKaSI",
+    authDomain: "todo-85e2f.firebaseapp.com",
+    databaseURL: "https://todo-85e2f-default-rtdb.firebaseio.com",
+    projectId: "todo-85e2f",
+    storageBucket: "todo-85e2f.firebasestorage.app",
+    messagingSenderId: "331893034084",
+    appId: "1:331893034084:web:4f7ba7c71b586e59cd2371"
+  };
+  let todosRef = null; // Firebase의 'todos' 목록 위치
+  try {
+    if (window.firebase) {
+      firebase.initializeApp(firebaseConfig);
+      todosRef = firebase.database().ref('todos');
+    } else {
+      console.warn('Firebase 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+    }
+  } catch (e) { console.warn('Firebase 연결 실패:', e); }
+
+  // 새 할일을 Firebase 목록에 추가 (push: 고유 번호를 붙여 목록 끝에 저장)
+  const saveToFirebase = item => {
+    if (!todosRef) { showToast('Firebase에 연결되지 않아 이 기기에만 저장했어요.'); return; }
+    todosRef.push(item)
+      .then(() => showToast('Firebase에 저장했어요.'))
+      .catch(err => { console.warn('Firebase 저장 실패:', err); showToast('Firebase 저장에 실패했어요. 이 기기에는 저장됐어요.'); });
+  };
 
   // ---------- 저장 (브라우저에 보관) ----------
   const KEY = 'todo-app-v1';
@@ -277,7 +306,10 @@
     if (!title) { el('err').textContent = '제목을 입력해 주세요.'; el('fTitle').focus(); return; }
     if (!date) { el('err').textContent = '날짜를 선택해 주세요.'; el('fDate').focus(); return; }
     if (editingId) { Object.assign(todos.find(t => t.id === editingId), { title, detail, date, star: formStar }); }
-    else { todos.push({ id: uid(), title, detail, date, done: false, star: formStar }); }
+    else {
+      todos.push({ id: uid(), title, detail, date, done: false, star: formStar });
+      saveToFirebase({ title: title, details: detail, date: date }); // Firebase에는 제목·상세내용·날짜만
+    }
     save(); render(); closeModal();
   });
   el('addBtn').addEventListener('click', () => openModal(null));
@@ -302,7 +334,7 @@
     if (act === 'toggle') { todos[i].done = !todos[i].done; }
     if (act === 'star') { todos[i].star = !todos[i].star; }
     if (act === 'edit') { openModal(todos[i]); return; }
-    if (act === 'del') { lastDeleted = { item: todos[i], index: i }; todos.splice(i, 1); showToast('"' + lastDeleted.item.title + '" 삭제됨'); }
+    if (act === 'del') { lastDeleted = { item: todos[i], index: i }; todos.splice(i, 1); showToast('"' + lastDeleted.item.title + '" 삭제됨', true); }
     save(); render();
   };
   el('todayList').addEventListener('click', onListClick);
@@ -315,12 +347,13 @@
   el('todayList').addEventListener('keydown', onListKey);
   el('allList').addEventListener('keydown', onListKey);
 
-  const showToast = msg => {
+  function showToast(msg, withUndo) {
     el('toastMsg').textContent = msg;
+    el('undoBtn').hidden = !withUndo;
     el('toast').classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el('toast').classList.remove('show'), 5000);
-  };
+  }
   el('undoBtn').addEventListener('click', () => {
     if (!lastDeleted) return;
     todos.splice(lastDeleted.index, 0, lastDeleted.item); lastDeleted = null;
