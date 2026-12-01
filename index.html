@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>할일 관리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>할일 관리</h1>
+    <div class="head-acts">
+      <button class="btn ico" id="setBtn" aria-haspopup="dialog">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>
+        설정
+      </button>
+    </div>
+  </header>
+
+  <section class="today" aria-labelledby="todayTitle">
+    <div class="today-top">
+      <div>
+        <div class="day" id="todayTitle">오늘의 할일</div>
+        <div class="date-sub" id="todayDate"></div>
+      </div>
+      <div class="count" id="todayCount"></div>
+    </div>
+    <div class="bar"><i id="todayBar"></i></div>
+    <ul id="todayList"></ul>
+  </section>
+
+  <div class="view-row">
+    <div class="views" role="group" aria-label="할일 보기 방식">
+      <button class="vbtn" data-view="list" aria-pressed="true">목록으로 보기</button>
+      <button class="vbtn" data-view="cal" aria-pressed="false">달력으로 보기</button>
+    </div>
+    <button class="btn primary" id="addBtn">+ 새로운 할일 추가하기</button>
+  </div>
+
+  <section id="listView" aria-labelledby="allTitle">
+    <div class="list-head">
+      <h2 id="allTitle">전체 할일 목록</h2>
+      <div class="tabs" id="tabs">
+        <button class="tab" data-f="all" aria-pressed="true">전체</button>
+        <button class="tab" data-f="todo" aria-pressed="false">남은 일</button>
+        <button class="tab" data-f="star" aria-pressed="false">★ 중요</button>
+        <button class="tab" data-f="late" aria-pressed="false">기한 지남</button>
+        <button class="tab" data-f="done" aria-pressed="false">완료</button>
+      </div>
+    </div>
+    <input class="search" id="search" type="search" placeholder="제목이나 내용으로 검색" aria-label="할일 검색">
+    <div id="allList"></div>
+  </section>
+
+  <section id="calView" aria-labelledby="calTitle" hidden>
+    <div class="cal-head">
+      <h2 id="calTitle"></h2>
+      <div class="cal-nav">
+        <button class="btn" id="prevMonth" aria-label="이전 달">‹ 이전</button>
+        <button class="btn" id="thisMonth">오늘</button>
+        <button class="btn" id="nextMonth" aria-label="다음 달">다음 ›</button>
+      </div>
+    </div>
+    <div class="week"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+    <div class="grid" id="calGrid"></div>
+  </section>
+</div>
+
+<div class="backdrop" id="backdrop">
+  <form class="modal" id="form" role="dialog" aria-modal="true" aria-labelledby="modalTitle" novalidate>
+    <h2 id="modalTitle">새로운 할일</h2>
+    <p class="status" id="fStatus" hidden></p>
+    <label for="fTitle">제목</label>
+    <input id="fTitle" maxlength="80" placeholder="예: 기획서 초안 보내기" autocomplete="off">
+    <label for="fDetail">상세 내용</label>
+    <textarea id="fDetail" maxlength="1000" placeholder="필요한 내용을 자유롭게 적어 주세요"></textarea>
+    <label for="fDate">날짜</label>
+    <input id="fDate" type="date">
+    <button type="button" class="star-field" id="fStar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span id="fStarText">중요한 일정으로 표시</span></button>
+    <p class="err" id="err" role="alert"></p>
+    <div class="row">
+      <button type="button" class="btn" id="editBtn" hidden>상세정보 편집</button>
+      <button type="button" class="btn primary" id="toggleBtn" hidden>완료하기</button>
+      <button type="button" class="btn" id="cancelBtn">취소</button>
+      <button type="submit" class="btn primary" id="saveBtn">추가하기</button>
+    </div>
+  </form>
+</div>
+
+<!-- 달력에서 날짜를 눌렀을 때 뜨는 모달 -->
+<div class="backdrop" id="dayBackdrop">
+  <div class="modal day-modal" role="dialog" aria-modal="true" aria-labelledby="dayTitle">
+    <h2 id="dayTitle"></h2>
+    <p class="day-sum" id="daySum"></p>
+    <div id="dayList"></div>
+    <div class="row">
+      <button type="button" class="btn primary" id="dayAdd">+ 새로운 할일 추가</button>
+      <button type="button" class="btn" id="dayClose">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 화면 설정 모달 -->
+<div class="backdrop" id="setBackdrop">
+  <div class="modal set-modal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <h2 id="setTitle">화면 설정</h2>
+    <div class="now"><span class="dot" aria-hidden="true"></span><span>현재 설정: <b id="setNow"></b></span></div>
+
+    <section class="set-sec" aria-labelledby="modeTitle">
+      <h3 id="modeTitle">화면 모드</h3>
+      <p class="hint">누르는 즉시 앱 전체에 적용돼요.</p>
+      <div class="modes">
+        <button class="mode" data-mode="light" aria-pressed="false">
+          <span class="mode-pv light" aria-hidden="true"><i></i><i></i></span>
+          라이트 모드 <small>밝고 깨끗한 흰 바탕</small>
+        </button>
+        <button class="mode" data-mode="dark" aria-pressed="false">
+          <span class="mode-pv dark" aria-hidden="true"><i></i><i></i></span>
+          다크 모드 <small>눈이 편한 부드러운 어둠</small>
+        </button>
+      </div>
+    </section>
+
+    <section class="set-sec" aria-labelledby="themeTitle">
+      <h3 id="themeTitle">테마 색상</h3>
+      <p class="hint">8가지 테마를 누르면 앱 전체 색이 바로 바뀌어요. 다크 모드에서도 메인 컬러는 그대로 유지돼요.</p>
+      <div class="swatches" id="swatches"></div>
+    </section>
+
+    <p class="set-msg" id="setMsg" role="status"></p>
+    <div class="row set-row">
+      <button type="button" class="btn" id="resetBtn">기본 설정으로 되돌리기</button>
+      <button type="button" class="btn primary" id="setClose">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undoBtn">되돌리기</button></div>
+
+<script src="script.js"></script>
+</body>
+</html>
